@@ -613,6 +613,28 @@ function saveWrong() {
 }
 
 // ---------- 视图切换 ----------
+// 底部 Dock 活动滑块：跟随选中项平移（弹性过渡，DawnUI 标签栏思路）
+let __navPillReady = false;
+function syncNavPill() {
+  const nav = document.getElementById('bottom-nav');
+  const pill = nav && nav.querySelector('.nav-pill');
+  const active = nav && nav.querySelector('.nav-item.active');
+  if (!pill || !active || !nav.offsetWidth) return;
+  const w = Math.max(0, active.offsetWidth - 10);
+  if (!w) return;
+  const x = active.offsetLeft + 5;
+  if (!__navPillReady) {
+    pill.style.transition = 'none';
+    pill.style.width = w + 'px';
+    pill.style.transform = `translateX(${x}px)`;
+    requestAnimationFrame(() => { __navPillReady = true; pill.style.transition = ''; });
+  } else {
+    pill.style.width = w + 'px';
+    pill.style.transform = `translateX(${x}px)`;
+  }
+}
+window.addEventListener('resize', () => { try { syncNavPill(); } catch { /* ignore */ } });
+
 function setView(name) {
   // 离开做题页：停掉旧计时器（否则后台空跑，每 30s 会拿旧题覆盖断点快照/到点误交卷）
   try { if (store.state.timing && store.state.timing.timerId) stopTimer(); } catch { /* ignore */ }
@@ -627,6 +649,7 @@ function setView(name) {
   $('#view').classList.toggle('no-bottom', !showNav);
   $('#view').removeAttribute('data-exam'); // 离开做题页：滑动切题/长按排除失效
   $('#btn-back').style.visibility = (name === 'home') ? 'hidden' : 'visible';
+  try { syncNavPill(); } catch { /* ignore */ }
 }
 
 function goBack() {
@@ -11494,6 +11517,29 @@ function paintQiArt() {
   };
   new MutationObserver(schedule).observe(view, { childList: true, subtree: true });
   schedule();
+})();
+
+// 卡片指针跟随柔光（Magic Card / DawnUI 亚克力卡片思路）：只更新 CSS 变量 --mx/--my
+(function initCardSpotlight() {
+  const view = document.getElementById('view');
+  if (!view || !window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  let raf = 0;
+  let last = null;
+  view.addEventListener('pointermove', (e) => {
+    const target = e.target;
+    if (!target || !target.closest) return;
+    const el = target.closest('.card, .subject-card, .home-act, .quick-item');
+    if (!el) return;
+    last = { el, x: e.clientX, y: e.clientY };
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      if (!last) return;
+      const r = last.el.getBoundingClientRect();
+      last.el.style.setProperty('--mx', Math.round(last.x - r.left) + 'px');
+      last.el.style.setProperty('--my', Math.round(last.y - r.top) + 'px');
+    });
+  }, { passive: true });
 })();
 
 // ============ App 端自测钩子（调试用，正常使用不会触发）============

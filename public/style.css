@@ -2398,3 +2398,167 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   }
   .home-act:hover, .home-act:hover .qi-ico, .quick-item:hover .qi-ico, .subject-card:hover .emoji { transform: none; }
 }
+
+/* ============================================================
+   视觉主题 v7 · 景深与微动效（2026-12-18）
+   设计参考：DawnUI（Acrylic / 弹性缓动 / 指针柔光 / 标签滑块 / 数据动效）、
+   Magic UI（Magic Card）、Apple 流体玻璃的层级与通透感。
+   原则：只增强层次、光影、动效与玻璃质感，不改现有结构与响应式布局。
+   ============================================================ */
+:root {
+  --spring: cubic-bezier(.34, 1.32, .64, 1);
+  --ease-soft: cubic-bezier(.22, 1, .36, 1);
+  --ease-io: cubic-bezier(.65, 0, .35, 1);
+  --spot: rgba(200, 238, 255, .42);
+  --radius: 24px;
+  --radius-sm: 16px;
+  --shadow-hover: 0 28px 50px -30px rgba(58, 84, 136, .48), 0 6px 16px -12px rgba(58, 84, 136, .2), inset 0 1px 0 rgba(255, 255, 255, .42);
+  --shadow-hover-soft: 0 14px 26px -18px rgba(58, 84, 136, .35), inset 0 1px 0 rgba(255, 255, 255, .42);
+  --glass-blur: 28px;
+  --glass-sat: 168%;
+  --glass-rim: rgba(255, 255, 255, .72);
+}
+[data-theme="dark"] {
+  --spot: rgba(120, 230, 255, .14);
+  --card: rgba(24, 33, 52, .52);
+  --shadow-hover: 0 32px 60px -30px rgba(0, 0, 0, .88), 0 6px 16px -10px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .15);
+  --shadow-hover-soft: 0 16px 30px -20px rgba(0, 0, 0, .78), inset 0 1px 0 rgba(255, 255, 255, .11);
+  --glass-blur: 28px;
+  --glass-sat: 182%;
+  --glass-rim: rgba(255, 255, 255, .18);
+}
+
+/* ---------- 页面 / 卡片入场节奏 ---------- */
+#view { animation: viewIn .42s var(--ease-soft); }
+@keyframes viewIn { from { opacity: 0; transform: translateY(9px) scale(.995); } to { opacity: 1; transform: none; } }
+.card { animation: cardIn .48s var(--ease-soft) backwards; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(11px) scale(.988); } to { opacity: 1; transform: none; } }
+.hero { animation: heroIn .58s var(--ease-soft) backwards; }
+@keyframes heroIn { from { opacity: 0; transform: translateY(14px) scale(.986); } to { opacity: 1; transform: none; } }
+.subject-card { animation: cardIn .5s var(--ease-soft) backwards; }
+#view > .card:nth-child(2), .subject-grid .subject-card:nth-child(2) { animation-delay: .04s; }
+#view > .card:nth-child(3), .subject-grid .subject-card:nth-child(3) { animation-delay: .08s; }
+#view > .card:nth-child(4), .subject-grid .subject-card:nth-child(4) { animation-delay: .12s; }
+#view > .card:nth-child(n+5), .subject-grid .subject-card:nth-child(n+5) { animation-delay: .15s; }
+.stat-row .stat-card { animation: cardIn .5s var(--ease-soft) backwards; }
+.stat-row .stat-card:nth-child(2) { animation-delay: .05s; }
+.stat-row .stat-card:nth-child(3) { animation-delay: .1s; }
+.stat-row .stat-card:nth-child(4) { animation-delay: .15s; }
+
+/* ---------- 玻璃面：指针跟随柔光 + 通透高光 ---------- */
+.card, .subject-card, .quick-item, .home-act {
+  background-image:
+    radial-gradient(320px circle at var(--mx, 86%) var(--my, -10%), var(--spot), transparent 68%),
+    var(--glass-shine);
+  transition: transform .42s var(--spring), box-shadow .36s var(--ease-soft), border-color .28s ease, background-color .28s ease;
+}
+.card:hover { border-color: color-mix(in srgb, var(--primary) 22%, var(--glass-bd)); }
+.subject-card:hover, .quick-item:hover, .home-act:hover {
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--glass-bd));
+  box-shadow: var(--shadow-hover);
+}
+.subject-card:hover { transform: translateY(-4px); }
+.quick-item:hover, .home-act:hover { transform: translateY(-2.5px); }
+.subject-card .emoji { transition: transform .42s var(--spring), box-shadow .3s ease; }
+.subject-card:hover .emoji { transform: translateY(-3px) scale(1.045); }
+.subject-card .name { font-size: 16px; letter-spacing: .01em; }
+.subject-card .desc { line-height: 1.6; }
+
+/* ---------- 列表行：悬浮上浮 + 箭头位移 ---------- */
+.list-item {
+  transition: transform .34s var(--spring), box-shadow .3s var(--ease-soft), border-color .25s ease, background-color .25s ease;
+}
+.list-item:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--primary) 36%, var(--glass-bd));
+  box-shadow: var(--shadow-hover-soft);
+}
+.list-item:active { transform: scale(.99); }
+.list-item .li-arrow, .home-act .li-arrow { transition: transform .34s var(--spring), color .2s ease; }
+.list-item:hover .li-arrow, .home-act:hover .li-arrow { transform: translateX(3px); color: var(--primary); }
+
+/* ---------- 选项：按压感与选中光圈 ---------- */
+.option {
+  transition: transform .26s var(--spring), border-color .22s ease, background-color .22s ease, box-shadow .26s ease;
+}
+.option:hover:not(.locked):not(.excluded) {
+  transform: translateY(-1.5px);
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--glass-bd));
+  box-shadow: 0 12px 24px -20px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.option:active { transform: scale(.992); }
+.option .opt-key { transition: transform .32s var(--spring), background-color .2s ease, color .2s ease; }
+.option.selected { box-shadow: 0 0 0 3px var(--primary-soft), 0 12px 24px -20px var(--primary-glow); }
+.option.selected .opt-key { transform: scale(1.06); }
+
+/* ---------- 按钮：弹性按压与高光 ---------- */
+.btn { transition: transform .24s var(--spring), box-shadow .28s ease, background-color .25s ease, border-color .25s ease, filter .2s ease; }
+.btn:active { transform: scale(.965); }
+.btn-primary:hover {
+  box-shadow: 0 16px 32px -14px rgba(35, 200, 170, .92), inset 0 1px 0 rgba(255, 255, 255, .62);
+  filter: brightness(1.03);
+}
+
+/* ---------- 表单：柔光聚焦 ---------- */
+.field, .sd-input, .sl-input, #essay-input, .sheet textarea, .sheet select, .sheet input[type="text"] {
+  transition: border-color .24s ease, box-shadow .32s var(--ease-soft), background-color .24s ease;
+}
+.field:hover, .sd-input:hover, .sl-input:hover, #essay-input:hover {
+  border-color: color-mix(in srgb, var(--primary) 30%, var(--glass-bd));
+}
+.field:focus, .sd-input:focus, .sl-input:focus, #essay-input:focus, .sheet textarea:focus, .sheet select:focus, .sheet input[type="text"]:focus {
+  box-shadow: 0 0 0 4px var(--primary-soft), 0 10px 22px -18px var(--primary-glow);
+}
+
+/* ---------- Hero 细节：数据分隔线 ---------- */
+.hero .hero-stats .hero-stat + .hero-stat { padding-left: 18px; border-left: 1px solid rgba(255, 255, 255, .18); }
+
+/* ---------- 底部 Dock：滑动光胶囊（弹性标签栏） ---------- */
+#bottom-nav { overflow: visible; }
+.nav-pill {
+  position: absolute; left: 0; top: 7px; bottom: 7px; width: 0;
+  border-radius: 17px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--primary) 18%, transparent), color-mix(in srgb, var(--primary) 7%, transparent));
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 8px 18px -14px var(--primary-glow);
+  pointer-events: none; z-index: 0;
+  transition: transform .48s var(--spring), width .48s var(--spring);
+  will-change: transform, width;
+}
+.nav-item { position: relative; z-index: 1; transition: color .25s ease; }
+.nav-item .nav-ico { transition: transform .32s var(--spring), background-color .22s ease; }
+.nav-item:active .nav-ico { transform: scale(.9); }
+.nav-item.active .nav-ico { background: transparent; }
+
+/* ---------- 弹层 / Toast：弹性出场 ---------- */
+.sheet-overlay { animation: overlayIn .28s var(--ease-soft); }
+@keyframes overlayIn { from { opacity: 0; } to { opacity: 1; } }
+.sheet { animation: sheetPop .48s var(--spring); }
+@keyframes sheetPop {
+  from { opacity: 0; transform: translateY(28px) scale(.94); }
+  to { opacity: 1; transform: none; }
+}
+.toast {
+  transform: translateX(-50%) translateY(12px) scale(.96);
+  transition: opacity .24s ease, transform .5s var(--spring);
+}
+.toast.show { transform: translateX(-50%) translateY(0) scale(1); }
+
+/* ---------- 数据进度条生长 ---------- */
+.pbar > i, .mod-item .mod-fill {
+  transform-origin: left center;
+  animation: barGrow .9s var(--ease-soft) backwards;
+}
+@keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ---------- 减少动态时全部收敛 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  #view, .card, .subject-card, .hero, .stat-row .stat-card,
+  .pbar > i, .mod-item .mod-fill, .sheet, .sheet-overlay {
+    animation: none !important;
+  }
+  .nav-pill, .list-item, .btn, .option, .subject-card, .quick-item, .home-act, .toast {
+    transition-duration: .01ms !important;
+  }
+  .subject-card:hover, .quick-item:hover, .home-act:hover, .list-item:hover, .option:hover { transform: none; }
+}

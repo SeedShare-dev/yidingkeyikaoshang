@@ -173,7 +173,7 @@ try {
       console.error('  请确认已完整 git clone 本仓库（勿用第三方下载工具），仓库根目录应有 tiku-index.db。');
       process.exit(1);
     }
-    console.log('… 首次运行：从 tiku-index.db 灌入派生索引（一次性，不影响你的做题记录）');
+    console.log('… 检测到 practice.db 缺少派生索引表，正在从 tiku-index.db 灌入（仅首次 / 重建库时执行，不影响做题记录）');
     pdb.exec(`ATTACH DATABASE '${IDX_FILE.replace(/'/g, "''")}' AS idxsrc`);
     pdb.exec(`
       CREATE TABLE IF NOT EXISTS question_categories (
@@ -204,7 +204,7 @@ try {
       console.log(`  ${t}: ${n} 行`);
     }
     pdb.exec('DETACH DATABASE idxsrc');
-    console.log('… 索引灌入完成');
+    console.log('… 索引灌入完成（已写入 practice.db，后续启动会自动跳过；更新代码或题库不会重复灌入）');
   }
 }
 // 附加只读题库,供 practice.db 侧的统计 SQL 引用真实题目(排除已删题的索引残留)
