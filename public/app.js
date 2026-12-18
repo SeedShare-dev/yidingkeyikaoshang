@@ -168,6 +168,68 @@ async function api(path, opts) {
   return res.json();
 }
 window.api = api; // 兼容内联事件/其它脚本对 api 的早期调用
+/* AI 流式请求：自动附加 stream:true；服务端返回 SSE 时逐段回调 onDelta(全文, 增量)；
+   缓存命中 / 未配置 / 本地 App 模式会直接返回 JSON，结构与 api() 一致 */
+async function apiStream(path, body, onDelta) {
+  if (window.__LOCAL_API_PROMISE__) {
+    return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+    body: JSON.stringify({ ...body, stream: true }),
+  });
+  if (!res.ok) {
+    let msg = `请求失败 (${res.status})`;
+    try { msg = (await res.json()).error || msg; } catch {}
+    throw new Error(msg);
+  }
+  const ct = String(res.headers.get('content-type') || '');
+  if (!ct.includes('text/event-stream') || !res.body) return res.json();
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let acc = '';
+  let done = null;
+  const handleBlock = (block) => {
+    let event = 'message';
+    const dataLines = [];
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
+    }
+    if (!dataLines.length) return;
+    let data;
+    try { data = JSON.parse(dataLines.join('\n')); } catch { return; }
+    if (event === 'delta') {
+      const t = data.t || '';
+      if (t) {
+        acc += t;
+        try { if (onDelta) onDelta(acc, t); } catch { /* 忽略渲染异常 */ }
+      }
+    } else if (event === 'done') {
+      done = data;
+    } else if (event === 'error') {
+      done = { notice: data.notice || '生成失败', content: null };
+    }
+  };
+  while (true) {
+    const { value, done: eof } = await reader.read();
+    if (eof) break;
+    buf += decoder.decode(value, { stream: true });
+    let m;
+    while ((m = buf.match(/\r?\n\r?\n/))) {
+      const idx = m.index;
+      handleBlock(buf.slice(0, idx));
+      buf = buf.slice(idx + m[0].length);
+    }
+  }
+  if (buf.trim()) handleBlock(buf);
+  if (done) return done;
+  if (acc) return { content: acc, notice: '解析完成（连接提前结束，内容可能不完整）', cached: false };
+  return { notice: '连接已中断，请重试', content: null };
+}
+window.apiStream = apiStream;
 
 const SUBJECT_ICONS = {
   '事业编·公基': '📘',
@@ -4521,24 +4583,24 @@ function buildExamReport(s) {
     };
     row.appendChild(b);
   });
-  // AI 建议（异步）
-  api('/api/ai/report', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  // AI 建议（异步流式：先出字，不干等）
+  {
+    const box = card.querySelector('#exam-ai-advice');
+    apiStream('/api/ai/report', {
       rate,
       minutes,
       modules: list.map((m) => ({ chapter: m.chapter, total: m.total, correct: m.correct, avgSec: Math.round(m.ms / Math.max(1, m.total) / 1000) })),
-    }),
-  }).then((r) => {
-    const box = card.querySelector('#exam-ai-advice');
-    if (!box) return;
-    if (r && r.ok && r.content) box.innerHTML = `<b style="color:var(--text)">AI 建议</b><br>${esc(r.content).replace(/\n/g, '<br>')}`;
-    else box.textContent = (r && r.notice) || 'AI 建议暂不可用（可在 AI 设置里配置解析 AI）';
-  }).catch(() => {
-    const box = card.querySelector('#exam-ai-advice');
-    if (box) box.textContent = 'AI 建议加载失败';
-  });
+    }, (acc) => {
+      if (!box || !box.isConnected) return;
+      box.innerHTML = `<b style="color:var(--text)">AI 建议</b><br>${esc(acc).replace(/\n/g, '<br>')}`;
+    }).then((r) => {
+      if (!box || !box.isConnected) return;
+      if (r && r.ok && r.content) box.innerHTML = `<b style="color:var(--text)">AI 建议</b><br>${esc(r.content).replace(/\n/g, '<br>')}`;
+      else box.textContent = (r && r.notice) || 'AI 建议暂不可用（可在 AI 设置里配置解析 AI）';
+    }).catch(() => {
+      if (box && box.isConnected) box.textContent = 'AI 建议加载失败';
+    });
+  }
   try {
     if (isExamLike && s._sid && !hist.some((h) => h.sid === s._sid)) {
       hist.push({ sid: s._sid, subject: s.subject || '', rate, correct: correctN, scored, elapsed: minutes, at: Date.now(), weak: list[0] ? list[0].chapter : '' });
@@ -4820,21 +4882,26 @@ async function explainReview(q, selected, correct, box, btn) {
     btn.innerHTML = `${ico('sparkles', 15)} AI 解析中…`;
     box.style.display = 'block';
     box.innerHTML = '<div class="spinner"></div>';
-    const r = await api('/api/ai/explain', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify((() => {
-        const b = { questionId: q.id, selected, correct, brief };
-        if (q.type === 'custom' && (q.id || '').startsWith('custom-')) {
-          b.questionData = {
-            content: q.content || q.prompt || '',
-            material: q.material || '',
-            options: q.options || [],
-            answer: q.answer || '',
-            answerIndex: q.answerIndex != null ? q.answerIndex : -1,
-          };
-        }
-        return b;
-      })()),
+    let sbox = null;
+    // 流式：边生成边显示，最后再统一套用排版格式
+    const r = await apiStream('/api/ai/explain', {
+      questionId: q.id, selected, correct, brief,
+      ...(q.type === 'custom' && (q.id || '').startsWith('custom-') ? {
+        questionData: {
+          content: q.content || q.prompt || '',
+          material: q.material || '',
+          options: q.options || [],
+          answer: q.answer || '',
+          answerIndex: q.answerIndex != null ? q.answerIndex : -1,
+        },
+      } : {}),
+    }, (acc) => {
+      if (!box.isConnected) return;
+      if (!sbox) {
+        box.innerHTML = `<div class="ab-title">${ico('sparkles', 15)} AI 解析 <span style="color:var(--muted);font-size:11px">（生成中…）</span></div><div class="ab-stream" style="white-space:pre-wrap;font-size:13.5px;line-height:1.8"></div>`;
+        sbox = box.querySelector('.ab-stream');
+      }
+      if (sbox) sbox.textContent = acc;
     }).catch((e) => ({ notice: e.message }));
     if (r.content) box.innerHTML = `<div class="ab-title">${ico('sparkles', 15)} AI 解析${r.cached ? ' <span style="color:var(--muted);font-size:11px">（缓存）</span>' : ''}</div><div style="white-space:pre-wrap;font-size:13.5px;line-height:1.8">${esc(mtx(r.content))}</div>`;
     else box.innerHTML = `<div class="ab-title" style="color:var(--red)">${ico('alert', 15)} ${esc(r.notice || r.error || '解析失败')}</div>`;
@@ -5238,22 +5305,26 @@ async function explainQuestion(q, selected, correct, box, opts = {}) {
   result.style.display = 'block';
   result.innerHTML = '<div class="spinner" style="width:20px;height:20px"></div>';
   try {
-    const r = await api('/api/ai/explain', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify((() => {
-        const b = { questionId: q.id, selected, correct, brief };
-        if (q.type === 'custom' && (q.id || '').startsWith('custom-')) {
-          b.questionData = {
-            content: q.content || q.prompt || '',
-            material: q.material || '',
-            options: q.options || [],
-            answer: q.answer || '',
-            answerIndex: q.answerIndex != null ? q.answerIndex : -1,
-          };
-        }
-        return b;
-      })()),
+    let sbox = null;
+    const r = await apiStream('/api/ai/explain', (() => {
+      const b = { questionId: q.id, selected, correct, brief };
+      if (q.type === 'custom' && (q.id || '').startsWith('custom-')) {
+        b.questionData = {
+          content: q.content || q.prompt || '',
+          material: q.material || '',
+          options: q.options || [],
+          answer: q.answer || '',
+          answerIndex: q.answerIndex != null ? q.answerIndex : -1,
+        };
+      }
+      return b;
+    })(), (acc) => {
+      if (!result.isConnected) return;
+      if (!sbox) {
+        result.innerHTML = `<div class="ab-title">${ico('sparkles', 15)} AI 解析 <span style="color:var(--muted);font-size:11px">（生成中…）</span></div><div class="ab-stream" style="white-space:pre-wrap;font-size:14px;line-height:1.8"></div>`;
+        sbox = result.querySelector('.ab-stream');
+      }
+      if (sbox) sbox.textContent = acc;
     });
     if (r.content) {
       let html = `<div class="ab-title">${ico('sparkles', 15)} AI 解析${r.cached ? ' <span style="color:var(--muted);font-size:11px">（缓存）</span>' : ''}</div>`;

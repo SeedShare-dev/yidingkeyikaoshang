@@ -9,6 +9,8 @@
  */
 import http from 'node:http';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import os from 'node:os';
 import { humanizeMaterialRefs, buildMaterialIndex, inlineFormulaImages } from './public/lib/text-fix.mjs';
 import { createLocalApi } from './public/lib/local-queries.js';
 import { formulaGenPrompt, extractJsonLoose, exampleCardsPrompt, cardsToMarkdown, figureRecipePrompt } from './public/lib/ai-prompts.mjs';
@@ -26,7 +28,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { listAgents, setUsageRecorder, getAgent, updateAgent, getHistory, callAgent, initAiConfig, listUserSkills, addUserSkill, deleteUserSkill } from './lib/ai-agents.mjs';
+import { listAgents, setUsageRecorder, getAgent, updateAgent, getHistory, callAgent, callAgentStream, initAiConfig, listUserSkills, addUserSkill, deleteUserSkill } from './lib/ai-agents.mjs';
 import { extractMaterialFromPdf } from './lib/pdf-ocr.mjs';
 import { FENBI_TREE, ESSAY_TREE, SHENLUN_TREE, ZONGYING_TREE } from './lib/fenbi-tree.mjs';
 import { mapChapterToNode } from './lib/xingce-chapter-map.mjs';
@@ -36,6 +38,12 @@ import { customQuestionHtml, parseImages } from './public/lib/custom-parser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.argv[2] || process.env.PORT || 3000);
+// 默认只监听本机回环地址，避免同一 Wi-Fi 下的其他设备直接读写你的做题记录 / 调用 AI 接口。
+// 需要手机在局域网访问时：设置 KAOGONG_HOST=0.0.0.0（同时启用访问令牌），启动后按终端打印的带 token 链接打开。
+const HOST = process.env.KAOGONG_HOST || '127.0.0.1';
+const isLoopbackHost = ['127.0.0.1', 'localhost', '::1'].includes(HOST);
+const ACCESS_TOKEN = String(process.env.KAOGONG_TOKEN || '').trim()
+  || (isLoopbackHost ? '' : crypto.randomBytes(18).toString('hex'));
 const DB_FILE = path.join(__dirname, 'tiku.db');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const outDir = path.join(__dirname, 'out');
@@ -137,7 +145,7 @@ function fixPracticeText(list) {
 initAiConfig(); // 初始化 ai-config.db（首次自动写入五个 AI 默认配置）
 
 // ---------- 做题记录库（可写 practice.db，独立于只读 tiku.db） ----------
-const PRACTICE_DB = path.join(__dirname, 'practice.db');
+const PRACTICE_DB = process.env.KAOGONG_PRACTICE_DB || path.join(__dirname, 'practice.db');
 const pdb = new DatabaseSync(PRACTICE_DB, { timeout: 10000 });
 
 // 疑点复核表（做题时标"存疑"的题）
@@ -339,6 +347,26 @@ const json = (res, code, data) => {
   res.end(JSON.stringify(data));
 };
 const err = (res, code, msg) => json(res, code, { error: msg });
+
+/** 开启 SSE 流式响应（AI 解析 / 考后建议等长耗时接口）：event: delta | done | error */
+const startSSE = (res) => {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  let closed = false;
+  res.on('close', () => { closed = true; });
+  return {
+    send(event, data) {
+      if (closed || res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    },
+    end() { if (!res.writableEnded) res.end(); },
+    get closed() { return closed; },
+  };
+};
 
 /** 多模态识图调用（OpenAI 兼容 image_url 格式，用于 GLM-4.1V-Thinking-Flash / GLM-4V-Flash 等视觉模型）
  *  含 429 限流自动重试（免费视觉模型常见访问量过大）
@@ -1600,6 +1628,28 @@ const server = http.createServer(async (req, res) => {
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); } catch { res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Bad URL encoding'); return; }
 
+  // ---- 访问令牌（开放局域网监听时生效；本机回环请求始终放行） ----
+  if (ACCESS_TOKEN && pathname.startsWith('/api/')) {
+    const addr = String((req.socket && req.socket.remoteAddress) || '');
+    const fromLoopback = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+    if (!fromLoopback) {
+      const cookie = String(req.headers.cookie || '');
+      const cm = cookie.match(/(?:^|;\s*)kg_token=([^;]+)/);
+      const provided = [
+        req.headers['x-kaogong-token'],
+        cm ? decodeURIComponent(cm[1]) : '',
+        String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''),
+        url.searchParams.get('token') || '',
+      ].map((v) => String(v || '').trim()).filter(Boolean);
+      if (!provided.includes(ACCESS_TOKEN)) {
+        return err(res, 401, '需要访问令牌：请使用启动时终端打印的带 ?token=... 的完整链接打开（或重启后设置 KAOGONG_TOKEN）');
+      }
+      if (url.searchParams.get('token') === ACCESS_TOKEN) {
+        res.setHeader('Set-Cookie', `kg_token=${encodeURIComponent(ACCESS_TOKEN)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+      }
+    }
+  }
+
   // ---- API ----
   if (pathname.startsWith('/api/')) {
     try {
@@ -1790,6 +1840,13 @@ const server = http.createServer(async (req, res) => {
         const { baseUrl, apiKey } = JSON.parse(body || '{}');
         let base = String(baseUrl || '').trim().replace(/\/+$/, '');
         if (!base) return err(res, 400, '请先填写 Base URL');
+        let parsedBase;
+        try { parsedBase = new URL(base); } catch { return err(res, 400, 'Base URL 格式不正确（需以 http:// 或 https:// 开头）'); }
+        if (!/^https?:$/.test(parsedBase.protocol)) return err(res, 400, 'Base URL 仅支持 http / https');
+        // 避免把带 key 的探测请求指向链路本地 / 云元数据地址
+        if (/^(169\.254\.|fe80:|\[?fe80:)/i.test(parsedBase.hostname) || parsedBase.hostname === 'metadata.google.internal') {
+          return err(res, 400, '不支持探测该地址');
+        }
         base = base.replace(/\/chat\/completions$/, '');
         const cands = [`${base}/models`];
         if (!/\/v1$/.test(base)) cands.push(`${base}/v1/models`);
@@ -1800,6 +1857,7 @@ const server = http.createServer(async (req, res) => {
             const t = setTimeout(() => ctrl.abort(), 30000);
             const resp = await fetch(u, {
               headers: { Accept: 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+              redirect: 'manual',
               signal: ctrl.signal,
             });
             clearTimeout(t);
@@ -1897,7 +1955,7 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/ai/explain' && req.method === 'POST') {
         let body = '';
         body = await readBody(req);
-        const { questionId, selected, correct, questionData, brief = false } = JSON.parse(body || '{}');
+        const { questionId, selected, correct, questionData, brief = false, stream = false } = JSON.parse(body || '{}');
         if (questionId == null && !(questionData && (questionData.content || questionData.prompt))) return err(res, 400, '缺少 questionId');
         const agent = getAgent('xingce-explainer');
         if (!agent || !agent.api_key) {
@@ -2090,7 +2148,29 @@ const server = http.createServer(async (req, res) => {
         }
         // （材料查询与图表图片提取已提前到图片处理之前）
         const prompt = `【所属模块】${q.chapter || '未分类'}\n【题型】${isJudgment ? '判断' : isMulti ? '多选' : '单选'}${hasImage ? '（含图片/图形）' : '（纯文字）'}${materialText ? '（材料题）' : ''}\n【题干】${q.content}\n${opts.length ? `【选项】\n${opts.map((o, i) => `${LETTERS[i]}、${o}`).join('\n')}\n` : ''}${materialText ? `【材料】\n${materialText}\n` : ''}【正确答案】${correctText}\n【用户选择】${selectedText}${correct != null ? `\n【用户回答${correct ? '正确' : '错误'}】` : ''}${imageNote ? `\n${imageNote}\n（以上是 AI 识图转写的图片内容，请基于它解答图形/图表部分）` : ''}${hasImage && !imageNote ? '\n【注意】本题含图片但识图失败，你无法查看图片。请如实说明并提示用户结合题目原图，切勿猜测图形内容。' : ''}\n\n请解析这道题，输出以下结构：\n1. 【考点】本题考察的核心知识点\n2. 【正确项解析】为什么选这个答案\n3. 【错误项排除】其他选项为什么错（判断题/材料题可省略）\n4. 【解题技巧】这类题目的通用解法与避坑提醒\n语言简洁，面向备考学生。`;
-        const r = await callAgent(agent, withExplainMode(prompt, brief), { feature: 'explain' });
+        const explainPrompt = withExplainMode(prompt, brief);
+        // 流式分支：边生成边推送，长解析不必干等几十秒；出错前不写响应头，保留普通 JSON 兜底
+        if (stream) {
+          const sse = startSSE(res);
+          const ac = new AbortController();
+          res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+          const r = await callAgentStream(agent, explainPrompt, { feature: 'explain', signal: ac.signal }, (t) => sse.send('delta', { t }));
+          if (r.error) {
+            // 已流出部分内容后中断：保留半成品提示，避免用户白等
+            sse.send('error', { notice: r.error });
+            sse.end();
+            return;
+          }
+          // 落库缓存：同一题同一作答下次秒回，不重复花钱
+          try {
+            pdb.prepare('INSERT OR REPLACE INTO ai_explains (question_id, selected, correct, content, image_note, model) VALUES (?, ?, ?, ?, ?, ?)')
+              .run(questionId, selKey, corKey, r.content, imageNote || null, agent.model || '');
+          } catch {}
+          sse.send('done', { notice: '解析完成', content: r.content, imageNote: imageNote || null, cached: false });
+          sse.end();
+          return;
+        }
+        const r = await callAgent(agent, explainPrompt, { feature: 'explain' });
         if (r.error) return json(res, 200, { notice: r.error, content: null });
         // 落库缓存：同一题同一作答下次秒回，不重复花钱
         try {
@@ -2189,6 +2269,16 @@ const server = http.createServer(async (req, res) => {
         const lines2 = mods.map((m) => `- ${m.chapter}：${m.total} 题，对 ${m.correct}，均速 ${m.avgSec} 秒`).join('\n');
         const prompt = `你是行测教练。学员刚做完一套题，数据如下：\n${lines2}\n整体正确率 ${payload.rate || 0}%，总用时 ${payload.minutes || 0} 分钟。\n\n请用纯文本给一份简短报告（总长≤200字，不要 Markdown 标题、不要分点符号）：\n① 一句话总评；② 最该补的 1 个模块和理由（结合均速与正确率）；③ 3 条可执行建议（每条≤30字，用「1) 2) 3)」）；④ 最后一行写：建议下一步：【模块名】练 15 题。\n只基于给定数据，不要编造。`;
         try {
+          if (payload.stream) {
+            const sse = startSSE(res);
+            const ac = new AbortController();
+            res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+            const r = await callAgentStream(agent, prompt, { feature: 'report', signal: ac.signal }, (t) => sse.send('delta', { t }));
+            if (r.error) sse.send('error', { ok: false, notice: r.error });
+            else sse.send('done', { ok: true, content: String(r.content || '').trim() });
+            sse.end();
+            return;
+          }
           const r = await callAgent(agent, prompt, { feature: 'report' });
           if (r.error) return json(res, 200, { ok: false, notice: r.error });
           return json(res, 200, { ok: true, content: String(r.content || '').trim() });
@@ -5005,8 +5095,22 @@ ${dataText}
 process.on('unhandledRejection', (e) => { console.error('[unhandledRejection]', (e && e.stack) || e); });
 process.on('uncaughtException', (e) => { console.error('[uncaughtException]', (e && e.stack) || e); });
 server.on('error', (e) => { console.error('[server error]', e.message); if (e.code === 'EADDRINUSE') process.exit(1); });
-server.listen(PORT, () => {
-  console.log(`✅ 考公刷题服务已启动: http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  if (isLoopbackHost) {
+    console.log(`✅ 考公刷题服务已启动: http://localhost:${PORT}`);
+    console.log(`   题库: ${DB_FILE}`);
+    console.log('   访问范围: 仅本机（如需手机局域网访问，设置 KAOGONG_HOST=0.0.0.0 后重启）');
+    return;
+  }
+  const ips = [];
+  try {
+    for (const list of Object.values(os.networkInterfaces())) {
+      for (const n of list || []) if (n.family === 'IPv4' && !n.internal) ips.push(n.address);
+    }
+  } catch { /* ignore */ }
+  console.log(`✅ 考公刷题服务已启动（局域网模式）: http://localhost:${PORT}`);
   console.log(`   题库: ${DB_FILE}`);
+  console.log(`   ⚠ 已监听 ${HOST} 并启用访问令牌${process.env.KAOGONG_TOKEN ? '（KAOGONG_TOKEN）' : '（本次随机生成，重启会变化）'}`);
+  for (const ip of ips) console.log(`   手机/其他设备访问: http://${ip}:${PORT}/?token=${ACCESS_TOKEN}`);
 });
 

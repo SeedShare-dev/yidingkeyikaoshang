@@ -1,5 +1,9 @@
 # 考公刷题（行测/申论/事业编）—— Web + Android + AI 解析
 
+[![CI](https://github.com/kaogong-dev/yidingkeyikaoshang/actions/workflows/ci.yml/badge.svg)](https://github.com/kaogong-dev/yidingkeyikaoshang/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/Node.js-%E2%89%A522.5-339933.svg)](https://nodejs.org/)
+
 > 中文名：**你一定可以考上** · 关键词：考公 / 公考 / 刷题 / 行测 / 申论 / 事业单位 / kaogong / gongkao / xingce / shenlun
 >
 > ⭐ 如果它帮到了你，欢迎点 **Star** / **Watch** —— 这会让更多备考的人在 GitHub 上搜到它。
@@ -10,7 +14,19 @@
 >
 > 📄 **许可**：本仓库代码以 [MIT](LICENSE) 许可开源；`public/vendor/**`、`skills/**`、`ref-skills/**` 内的第三方组件与技能包副本保留各自上游许可，不在 MIT 授权范围内。
 >
-> ⚠️ **版权与合规**：题库数据（`tiku.db` / `materials.db` 及题目配图）版权归粉笔等来源方，已获来源方授权随本仓库分发，**仅供个人学习备考，请勿商用或二次分发**。数据采集工具不随本仓库分发。`tiku.db` 因超过 GitHub 单文件 100MB 限制被切成 `tiku.db.part-*` 分卷，克隆后运行 `node tools/reassemble-tiku.mjs` 一次即可还原（脚本自带 MD5 自校验）。
+> ⚠️ **版权与合规**：题库数据（`tiku.db` / `materials.db` 及题目配图）版权归原来源方（粉笔等）所有，本仓库仅为学习交流用途整理分发，**仅供个人学习备考，请勿商用或二次分发**。如权利人认为本仓库内容不宜转载，请提 issue 联系，我会及时处理。`tiku.db` 因超过 GitHub 单文件 100MB 限制被切成 `tiku.db.part-*` 分卷，克隆后运行 `node tools/reassemble-tiku.mjs` 一次即可还原（脚本自带 MD5 自校验）。
+
+## 界面预览
+
+| 深色首页 | 浅色首页 |
+|---|---|
+| ![深色首页](docs/screenshots/home-dark.jpg) | ![浅色首页](docs/screenshots/home-light.jpg) |
+
+| 手机端 | 训练页 |
+|---|---|
+| ![手机端深色](docs/screenshots/home-mobile-dark.jpg) | ![训练页](docs/screenshots/train-dark.jpg) |
+
+> 截图使用自动生成的演示数据，不含任何个人做题记录；深浅两套主题均可在右上角切换。
 
 ## 功能特性
 
@@ -51,6 +67,7 @@
 - **资料总结员**：把讲义/笔记蒸馏成 SKILL.md 技能包
 - **技能库可插拔**：AI 设置页导入技能包（SKILL.md + references），按名称自动注入提示词；内置 `xingce-proposer` / `xingce-verifier` / `shenlun-proposer` / `shizheng-ai` 等
 - **AI 用量**：按角色 / 模型 / **功能**（出题、复核、解析、批改…）统计 token 与预估费用
+- **流式输出**：行测解析与考后 AI 建议走 SSE 边生成边显示，长解析不用干等整段返回
 
 ## 运行
 
@@ -60,6 +77,8 @@
   ```powershell
   node server.mjs 3000
   ```
+
+- **访问范围**：默认只监听 `127.0.0.1`（仅本机可访问，同一 Wi-Fi 下的其他设备无法读取你的记录或调用 AI 接口）。确实需要手机在局域网访问时，用 `KAOGONG_HOST=0.0.0.0 node server.mjs 3000` 启动，此时会自动启用访问令牌，按终端打印的 `http://<本机IP>:3000/?token=...` 链接打开即可（也可自行设置 `KAOGONG_TOKEN` 固定令牌）。
 
 - 首次克隆后先运行 `node tools/reassemble-tiku.mjs` 重组题库（见上方版权说明）；AI 功能需在「AI 设置」页（`http://localhost:3000/?view=ai`）配置 base_url + api_key（DeepSeek/通义/GLM/OpenAI/本地 Ollama 等 OpenAI 兼容网关均可，测试按钮可先试跑）
 - 数据文件：`tiku.db`（只读题库，随仓库分卷分发）、`materials.db`（申论材料）；`practice.db`（做题记录）、`ai-config.db`（AI 配置）为本地生成，不入仓库
@@ -77,6 +96,7 @@
 │   ├── pdf-ocr.mjs            # 申论材料 PDF 视觉 OCR（可选）
 │   └── local-queries.mjs      # App 端本地查询
 ├── app/                       # Capacitor Android 工程
+├── .github/workflows/ci.yml   # GitHub Actions：重组题库并跑单测与接口契约测试
 ├── ref-skills/                # 开源考公技能上游副本（仅参考，运行时从本地技能库加载）
 ├── docs/                      # 设计与技术文档（含 技术栈文档.md / BUILD_MANUAL.md 等）
 └── 启动.bat                   # Windows 一键启动
