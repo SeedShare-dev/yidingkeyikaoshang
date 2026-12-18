@@ -1034,10 +1034,12 @@ function renderMeTab(skipNav) {
   // 版本信息（便于确认手机上是否装了最新包）
   (async () => {
     try {
-      const v = await api('/version.json');
+      // version.json 是随包静态文件：直接 fetch，避免 App 本地模式下 api() 没有这条路由导致永远「加载中」
+      const vRes = await fetch('version.json', { cache: 'no-store' });
+      const v = vRes.ok ? await vRes.json() : {};
       const tags = await api('/api/tags?subject=' + encodeURIComponent('事业编·公基')).catch(() => []);
       const box = document.getElementById('me-version');
-      if (box) box.innerHTML = 'App v' + (v.version || '?') + '（' + (v.code || '?') + '）· 题库标签 ' + ((tags || []).reduce((a, x) => a + x.n, 0) || 0) + ' 条';
+      if (box) box.innerHTML = 'App v' + (v.version || '?') + '（' + (v.code || '?') + '）· 题库标签 ' + ((Array.isArray(tags) ? tags : []).reduce((a, x) => a + (x.n || 0), 0) || 0) + ' 条';
     } catch { /* 忽略 */ }
   })();
   if (!skipNav) store.navStack.push({ name: 'me' });

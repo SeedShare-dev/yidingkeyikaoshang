@@ -2594,7 +2594,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 
   /* 3) 浅色表面：半透明实色玻璃（无 blur，避免嵌套图层重绘） */
   #topbar, #bottom-nav {
-    background: rgba(255, 255, 255, .93) !important;
+    background: rgba(246, 249, 255, .985) !important;
     border-color: rgba(255, 255, 255, .96) !important;
     box-shadow: 0 8px 22px -18px rgba(40, 70, 130, .42) !important;
   }
@@ -2640,7 +2640,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 
   /* 5) 深色表面：不透明深蓝玻璃，保证可读性与层级 */
   [data-theme="dark"] #topbar, [data-theme="dark"] #bottom-nav {
-    background: rgba(16, 22, 36, .96) !important;
+    background: rgba(13, 18, 30, .985) !important;
     border-color: rgba(255, 255, 255, .10) !important;
     box-shadow: 0 10px 24px -18px #000 !important;
   }
