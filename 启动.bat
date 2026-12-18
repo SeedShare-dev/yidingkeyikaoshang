@@ -16,6 +16,15 @@ if not defined NODE_EXE (
 )
 
 cd /d "%~dp0"
+if not exist "tiku.db" (
+    echo tiku.db not found. Reassembling from tiku.db.part-* ...
+    "%NODE_EXE%" tools\reassemble-tiku.mjs
+    if errorlevel 1 (
+        echo Failed to reassemble tiku.db. Please check the part files and try again.
+        pause
+        exit /b 1
+    )
+)
 echo Local server: http://localhost:3000
 echo Close this window to stop the server.
 start "" /min cmd /c "timeout /t 2 /nobreak >nul & start http://localhost:3000"
