@@ -1,6 +1,6 @@
 # 考公刷题（行测/申论/事业编）—— Web + Android + AI 解析
 
-[![CI](https://github.com/kaogong-dev/yidingkeyikaoshang/actions/workflows/ci.yml/badge.svg)](https://github.com/kaogong-dev/yidingkeyikaoshang/actions/workflows/ci.yml)
+[![CI](https://github.com/SeedShare-dev/yidingkeyikaoshang/actions/workflows/ci.yml/badge.svg)](https://github.com/SeedShare-dev/yidingkeyikaoshang/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/Node.js-%E2%89%A522.5-339933.svg)](https://nodejs.org/)
 
