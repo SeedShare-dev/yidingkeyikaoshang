@@ -210,6 +210,7 @@ const ICO = {
   chart: '<path d="M3 3v18h18"/><path d="M7 16v-3M12 16V8M17 16v-6"/>',
   trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
   repeat: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+  shuffle: '<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/>',
   home: '<path d="M3 9.5 12 3l9 6.5V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22v-8h6v8"/>',
   trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
   lightbulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
@@ -253,8 +254,13 @@ const FILL = {
   repeat: '<path fill-rule="evenodd" d="M17 2l4 4-4 4V6.5h-3A4.5 4.5 0 0 0 9.5 11v1h-2v-1A6.5 6.5 0 0 1 14 4.5h3V2ZM7 22l-4-4 4-4v3.5h3A4.5 4.5 0 0 0 14.5 13v-1h2v1A6.5 6.5 0 0 1 10 19.5H7V22Z"/>',
   zap: '<path d="M13.5 1.5 3 14.2h7.4L9.6 22.5 21 9.6h-7.6l.1-8.1Z"/>',
 };
-const fico = (name, size = 24) =>
-  `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor">${FILL[name] || ''}</svg>`;
+// 实心图标表只有 9 个常用图标（hourglass / chart / folder / grid 等不在其中）；
+// 以前直接返回空 SVG 会导致图标块只剩纯色方块，这里回退到描边图标库，保证永远有图形
+const fico = (name, size = 24) => {
+  if (FILL[name]) return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor">${FILL[name]}</svg>`;
+  if (ICO[name]) return ico(name, size, 2.15);
+  return ico('sparkles', size, 2.15);
+};
 
 /* 模块/章节图标多彩平涂色板：轮换用苹果系统色，去掉紫罗兰（旧紫色方案的视觉遗留） */
 const MOD_TINTS = ['tint-blue', 'tint-green', 'tint-orange', 'tint-cyan', 'tint-red'];
@@ -11448,6 +11454,47 @@ api('/api/notes?limit=200&offset=0').then((data) => {
 }).catch(() => {});
 if (initialView === 'ai') renderAiSettings();
 else renderHome();
+
+// ---------- 3D 玻璃模块图标（生图资产 public/assets/icons/*.jpg）----------
+// 核心模块用独立 3D 图标图块替换纯色 SVG 块；其余彩色小方块由 CSS 统一叠 tile-tech 纹理。
+const QI_ART = {
+  'quick-review': 'icon-review', 'rv-today': 'icon-review',
+  'quick-wrong': 'icon-wrong', 'rv-wrong': 'icon-wrong', 'gj-wrong': 'icon-wrong',
+  'quick-mock': 'icon-mock', 'tr-mock': 'icon-mock',
+  'quick-paper': 'icon-paper', 'bank-paper': 'icon-paper',
+  'me-ai': 'icon-ai', 'me-ai-lib': 'icon-ai', 'me-skillbuild': 'icon-ai', 'tr-ai-quiz': 'icon-ai',
+  'me-backup': 'icon-data', 'gj-all': 'icon-data',
+  'me-skills': 'icon-skill',
+  'me-usage': 'icon-stats', 'rv-report': 'icon-stats', 'rv-trend': 'icon-stats', 'rv-weekly': 'icon-stats',
+};
+function paintQiArt() {
+  document.querySelectorAll('.qi-ico').forEach((tile) => {
+    const host = tile.closest('.home-act[id], .quick-item[id]');
+    const art = host && QI_ART[host.id];
+    if (!art || tile.dataset.art === art) return;
+    tile.dataset.art = art;
+    tile.classList.add('qi-art');
+    tile.innerHTML = `<img src="assets/icons/${art}.jpg" alt="" draggable="false">`;
+  });
+  const customEmoji = document.querySelector('.subject-card.custom-entry .emoji:not(.qi-art)');
+  if (customEmoji) {
+    customEmoji.classList.add('qi-art');
+    customEmoji.innerHTML = '<img src="assets/icons/icon-data.jpg" alt="" draggable="false">';
+  }
+}
+(function initQiArt() {
+  const view = document.getElementById('view');
+  if (!view) return;
+  let scheduled = 0;
+  const schedule = () => {
+    if (scheduled) return;
+    scheduled = 1;
+    // 用微任务而非 rAF：页面在后台/切屏时 rAF 会被节流，图块会延迟出现
+    queueMicrotask(() => { scheduled = 0; try { paintQiArt(); } catch { /* ignore */ } });
+  };
+  new MutationObserver(schedule).observe(view, { childList: true, subtree: true });
+  schedule();
+})();
 
 // ============ App 端自测钩子（调试用，正常使用不会触发）============
 // MainActivity 在页面加载后可调用 window.runSelfTest()，结果经 console.log 输出

@@ -2196,3 +2196,205 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   .hero { padding: 20px 18px; border-radius: 24px; }
   .hero .hero-title { font-size: 21px; }
 }
+
+/* ============================================================
+   视觉主题 v6 · 星舰 HUD（2026-12-18）
+   参考：Cosmic UI（HUD 角标/发光描边）、Cybercore CSS（霓虹/扫描线）、
+   Magic UI（Magic Card / Shimmer 高光）、Tremor（数据卡/进度）
+   变化：3D 玻璃模块图标（生图 assets/icons）+ 全彩块纹理化 + 轨道光环 +
+        Hero HUD 角标/扫描线 + 标题霓虹条 + 按钮流光 + 数据渐变数字
+   ============================================================ */
+:root {
+  --hud-line: rgba(26, 58, 110, .10);
+  --hud-corner: rgba(255, 255, 255, .65);
+  --tile-shade: rgba(7, 12, 24, .52);
+}
+[data-theme="dark"] {
+  --hud-line: rgba(255, 255, 255, .10);
+  --hud-corner: rgba(255, 255, 255, .78);
+  --tile-shade: rgba(5, 9, 18, .52);
+  --grid-line: rgba(255, 255, 255, .08);
+  --orb-1: rgba(50, 224, 196, .9);
+  --orb-2: rgba(74, 130, 255, .86);
+  --orb-3: rgba(142, 110, 255, .78);
+  --orb-4: rgba(40, 210, 160, .55);
+  --page:
+    radial-gradient(1100px 800px at 10% -12%, #123a6b 0%, rgba(18, 58, 107, 0) 62%),
+    radial-gradient(1000px 760px at 100% 0%, #2a1d66 0%, rgba(42, 29, 102, 0) 58%),
+    radial-gradient(900px 680px at 46% 112%, #0c2f3d 0%, rgba(12, 47, 61, 0) 62%),
+    linear-gradient(180deg, #070c18, #05070f 56%, #070b16);
+}
+
+/* ---------- 底层 HUD：轨道扫描光环 ---------- */
+.atmos-bg::before, .atmos-bg::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+}
+.atmos-bg::before {
+  width: 800px; height: 800px; right: -220px; top: -210px;
+  border: 1px solid var(--hud-line);
+  border-top-color: color-mix(in srgb, var(--primary) 68%, transparent);
+  border-right-color: color-mix(in srgb, #5aa7ff 52%, transparent);
+  box-shadow: inset 0 0 120px rgba(62, 230, 192, .08), 0 0 70px rgba(90, 167, 255, .05);
+  animation: hudSpin 90s linear infinite;
+}
+.atmos-bg::after {
+  width: 1100px; height: 1100px; left: -440px; bottom: -620px;
+  border: 1px dashed var(--hud-line);
+  opacity: .75;
+  animation: hudSpin 150s linear infinite reverse;
+}
+@keyframes hudSpin { to { transform: rotate(360deg); } }
+
+/* ---------- 悬浮顶栏下发光线 ---------- */
+#topbar::after {
+  content: '';
+  position: absolute; left: 16px; right: 16px; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, var(--primary), #5aa7ff, transparent);
+  opacity: .75; pointer-events: none;
+}
+
+/* ---------- Hero：HUD 四角角标 + 扫描线 + 呼吸光晕 ---------- */
+.hero::before { animation: heroAurora 8s ease-in-out infinite alternate; }
+@keyframes heroAurora {
+  from { transform: scale(1); opacity: .92; }
+  to { transform: scale(1.06) translate(-1%, 1%); opacity: 1; }
+}
+.hero::after {
+  content: '';
+  position: absolute; inset: 8px; z-index: 0; border-radius: 20px;
+  pointer-events: none; opacity: .78;
+  --hc: var(--hud-corner);
+  background-image:
+    linear-gradient(var(--hc), var(--hc)), linear-gradient(var(--hc), var(--hc)),
+    linear-gradient(var(--hc), var(--hc)), linear-gradient(var(--hc), var(--hc)),
+    linear-gradient(var(--hc), var(--hc)), linear-gradient(var(--hc), var(--hc)),
+    linear-gradient(var(--hc), var(--hc)), linear-gradient(var(--hc), var(--hc)),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 5px);
+  background-repeat: no-repeat;
+  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom, 0 0;
+  background-size: 14px 1px, 1px 14px, 14px 1px, 1px 14px, 14px 1px, 1px 14px, 14px 1px, 1px 14px, 100% 100%;
+}
+.hero .hero-title { text-shadow: 0 2px 24px rgba(4, 22, 44, .35); }
+
+/* ---------- 卡片标题霓虹竖条 ---------- */
+.card h3::before {
+  content: '';
+  display: inline-block;
+  width: 3px; height: .92em;
+  margin-right: 8px;
+  border-radius: 2px;
+  vertical-align: -.08em;
+  background: linear-gradient(180deg, var(--primary), #5aa7ff);
+  box-shadow: 0 0 10px var(--primary-glow);
+}
+.panel-head h3::before { display: none; }
+
+/* ---------- 首页日期条：在线状态点 ---------- */
+.home-hello .hh-left::before {
+  content: '';
+  width: 7px; height: 7px; flex: none;
+  border-radius: 50%;
+  background: var(--primary);
+  align-self: center;
+  box-shadow: 0 0 10px var(--primary);
+  animation: pulseDot 2.4s ease-in-out infinite;
+}
+@keyframes pulseDot {
+  0%, 100% { opacity: .55; box-shadow: 0 0 4px var(--primary); }
+  50% { opacity: 1; box-shadow: 0 0 14px var(--primary); }
+}
+
+/* ---------- 3D 玻璃图标图块（核心模块生图；其余彩块统一纹理化） ---------- */
+.qi-ico, .home-act .qi-ico, .quick-item .qi-ico,
+.subject-card .emoji, .list-item .li-icon,
+.mod-group-head .mg-ico, .mod-sub-head .ms-ico {
+  background-image:
+    linear-gradient(148deg,
+      color-mix(in srgb, var(--tile-hue, var(--primary)) 62%, transparent),
+      color-mix(in srgb, var(--tile-hue, var(--primary)) 20%, transparent) 42%,
+      var(--tile-shade) 100%),
+    url("assets/icons/tile-tech.jpg");
+  background-size: cover, cover;
+  background-position: center, center;
+  background-repeat: no-repeat, no-repeat;
+  border: 1px solid rgba(255, 255, 255, .18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 8px 18px -12px rgba(0, 0, 0, .62);
+  color: #fff;
+}
+.qg-violet, .tint-violet { --tile-hue: #8f7dff; }
+.qg-green, .tint-green { --tile-hue: #2fd9a0; }
+.qg-coral, .qg-red, .tint-red { --tile-hue: #ff6f7d; }
+.qg-amber, .qg-orange, .tint-orange, .tint-amber { --tile-hue: #ffae45; }
+.qg-blue, .tint-blue { --tile-hue: #4f9bff; }
+.qg-cyan, .tint-cyan { --tile-hue: #28d3d8; }
+
+/* 核心模块：独立 3D 生图图标铺满整个图块 */
+.qi-ico.qi-art, .subject-card .emoji.qi-art {
+  background-image: none !important;
+  background-color: transparent !important;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .22);
+  box-shadow: 0 10px 20px -11px rgba(0, 0, 0, .72), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+.qi-ico.qi-art { border-radius: 14px; }
+.qi-ico.qi-art img, .subject-card .emoji.qi-art img {
+  width: 100%; height: 100%; display: block;
+  object-fit: cover; border-radius: inherit;
+  pointer-events: none;
+}
+.subject-card .emoji.qi-art { font-size: 0; }
+
+/* 图标块悬浮反馈 + 列表行/模块 hover 光晕 */
+.qi-ico, .subject-card .emoji { transition: transform .22s ease, box-shadow .22s ease; }
+.home-act:hover .qi-ico, .quick-item:hover .qi-ico, .subject-card:hover .emoji {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 12px 24px -10px rgba(0, 0, 0, .7), 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+.home-act {
+  transition: transform .18s ease, border-color .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+.home-act:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--glass-bd));
+  box-shadow: var(--shadow-sm), 0 14px 28px -18px var(--primary-glow);
+}
+.list-item:hover { border-color: color-mix(in srgb, var(--primary) 42%, var(--glass-bd)); }
+
+/* ---------- 数据数字：霓虹渐变 ---------- */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .stat-card .num {
+    background: linear-gradient(90deg, var(--primary), #5aa7ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+.pbar > i, .mod-item .mod-fill { box-shadow: 0 0 12px var(--primary-glow); }
+
+/* ---------- 按钮：流光扫过（Magic UI Shimmer / Shiny Button 思路） ---------- */
+.btn-primary { position: relative; overflow: hidden; }
+.btn-primary::after {
+  content: '';
+  position: absolute; top: -45%; bottom: -45%; left: -70%; width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .6), transparent);
+  transform: skewX(-22deg);
+  animation: btnSweep 5.4s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes btnSweep {
+  0%, 68% { left: -70%; }
+  86%, 100% { left: 135%; }
+}
+
+/* 减少动态效果 */
+@media (prefers-reduced-motion: reduce) {
+  .atmos-bg::before, .atmos-bg::after, .hero::before, .btn-primary::after, .home-hello .hh-left::before {
+    animation: none !important;
+  }
+  .home-act:hover, .home-act:hover .qi-ico, .quick-item:hover .qi-ico, .subject-card:hover .emoji { transform: none; }
+}
