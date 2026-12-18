@@ -2562,3 +2562,107 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   }
   .subject-card:hover, .quick-item:hover, .home-act:hover, .list-item:hover, .option:hover { transform: none; }
 }
+
+/* ============================================================
+   移动端 / Android WebView 轻量渲染（v2.87）
+   原因：Android WebView 对「多层 backdrop-filter(blur 28px) + 嵌套玻璃卡片 +
+   全屏 mix-blend-mode 颗粒层 + 大面积模糊动画」合成支持差、GPU 易过载，
+   会出现严重掉帧、发热，以及卡片白块 / 文字被遮挡（Web 桌面端不明显）。
+   处理：窄屏与触屏设备统一改成「静态渐变底 + 半透明实色表面 + 无滤镜/无动效」；
+   桌面端保持完整星云/极光毛玻璃与微动效。
+   ============================================================ */
+@media (max-width: 899px), (hover: none) and (pointer: coarse) {
+  /* 1) 关闭全部滤镜与动画（加载 spinner 与定位闪烁保留） */
+  *, *::before, *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    animation: none !important;
+  }
+  .spinner { animation: spin .8s linear infinite !important; }
+  .btn-spinner { animation: spin .7s linear infinite !important; }
+  .sl-flash { animation: slFlash 1.2s ease !important; }
+
+  /* 2) 背景：保留静态渐变氛围，移除固定合成层 / 模糊光斑 / 颗粒混合 / 网格 */
+  .atmos-bg, .atmos-grain { display: none !important; }
+  html { background: var(--bg); }
+  body {
+    background-color: var(--bg);
+    background-image: var(--page);
+    background-attachment: scroll !important;
+    background-size: cover;
+  }
+
+  /* 3) 浅色表面：半透明实色玻璃（无 blur，避免嵌套图层重绘） */
+  #topbar, #bottom-nav {
+    background: rgba(255, 255, 255, .93) !important;
+    border-color: rgba(255, 255, 255, .96) !important;
+    box-shadow: 0 8px 22px -18px rgba(40, 70, 130, .42) !important;
+  }
+  .card, .subject-card, .stat-card,
+  .custom-toolbar, .custom-batch, .pv-confirm, .pv-card, .mod-group, .timer-bar,
+  .due-banner, .quiz-split-left, .review-toolbar, .shelf-book, .ai-test-result, .rb-wrap,
+  .btn-ghost {
+    background-color: rgba(255, 255, 255, .91);
+    background-image: none;
+    border-color: rgba(255, 255, 255, .96);
+    box-shadow: 0 10px 22px -18px rgba(40, 70, 130, .40), 0 1px 2px rgba(40, 70, 130, .05);
+  }
+  .sheet {
+    background-color: var(--sheet-bg);
+    background-image: none;
+    border: 1px solid rgba(255, 255, 255, .96);
+    box-shadow: 0 24px 48px -24px rgba(20, 35, 70, .45);
+  }
+  .quick-item, .home-act, .list-item {
+    background-color: rgba(255, 255, 255, .80);
+    background-image: none;
+    border-color: rgba(40, 70, 130, .10);
+    box-shadow: 0 3px 8px -6px rgba(40, 70, 130, .18);
+  }
+  .toast { background: rgba(20, 26, 40, .94); }
+  [data-theme="light"] .toast { background: rgba(255, 255, 255, .96); }
+  .due-banner { border-left: 3px solid var(--amber) !important; }
+
+  /* 4) 悬浮 / 按压：不做位移与大面积阴影重绘，仅保留颜色反馈 */
+  .card, .subject-card, .quick-item, .home-act, .list-item, .option, .btn,
+  .nav-item, .nav-ico, .nav-pill, .toast, .sheet {
+    transition: none !important;
+  }
+  .subject-card:hover, .quick-item:hover, .home-act:hover, .list-item:hover, .option:hover {
+    transform: none !important;
+    box-shadow: 0 3px 8px -6px rgba(40, 70, 130, .18) !important;
+  }
+  .subject-card:hover .emoji, .quick-item:hover .qi-ico, .home-act:hover .qi-ico,
+  .list-item:hover .li-arrow, .home-act:hover .li-arrow { transform: none !important; }
+  .subject-card:active, .quick-item:active, .list-item:active, .option:active { transform: none !important; }
+  .nav-item:active .nav-ico { transform: none !important; }
+  .btn:active { transform: none !important; }
+
+  /* 5) 深色表面：不透明深蓝玻璃，保证可读性与层级 */
+  [data-theme="dark"] #topbar, [data-theme="dark"] #bottom-nav {
+    background: rgba(16, 22, 36, .96) !important;
+    border-color: rgba(255, 255, 255, .10) !important;
+    box-shadow: 0 10px 24px -18px #000 !important;
+  }
+  [data-theme="dark"] .card, [data-theme="dark"] .subject-card, [data-theme="dark"] .stat-card,
+  [data-theme="dark"] .custom-toolbar, [data-theme="dark"] .custom-batch, [data-theme="dark"] .pv-confirm,
+  [data-theme="dark"] .pv-card, [data-theme="dark"] .mod-group, [data-theme="dark"] .timer-bar,
+  [data-theme="dark"] .due-banner, [data-theme="dark"] .quiz-split-left, [data-theme="dark"] .review-toolbar,
+  [data-theme="dark"] .shelf-book, [data-theme="dark"] .ai-test-result, [data-theme="dark"] .rb-wrap,
+  [data-theme="dark"] .btn-ghost {
+    background-color: rgba(24, 33, 52, .94);
+    background-image: none;
+    border-color: rgba(255, 255, 255, .10);
+    box-shadow: 0 14px 28px -22px #000, inset 0 1px 0 rgba(255, 255, 255, .06);
+  }
+  [data-theme="dark"] .sheet {
+    background-color: var(--sheet-bg);
+    border-color: rgba(255, 255, 255, .10);
+  }
+  [data-theme="dark"] .quick-item, [data-theme="dark"] .home-act, [data-theme="dark"] .list-item {
+    background-color: rgba(255, 255, 255, .055);
+    border-color: rgba(255, 255, 255, .09);
+    box-shadow: none;
+  }
+  [data-theme="dark"] .due-banner { border-left-color: var(--amber) !important; }
+}
