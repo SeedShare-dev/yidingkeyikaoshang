@@ -687,7 +687,7 @@ function goBack() {
   else if (top.name === 'me') renderMeTab(true);
   else if (top.name === 'workbook-review') renderWorkbookReview(top.batchId, top.wbName, true);
   else if (top.name === 'custom-batch') renderCustomBatch(top.batchId, true);
-  else if (top.name === 'skill-import') renderAiSettings();
+  else if (top.name === 'skill-import') renderAiSettings(true);
   else renderHome();
 }
 
@@ -6215,7 +6215,11 @@ async function startNotesRandom(groupKey, subKey) {
 
 // ---------- AI 设置 ----------
 async function renderAiSettings(skipNav) {
-  if (!skipNav) store.navStack.push({ name: 'ai' });
+  if (!skipNav) {
+    const st = store.navStack;
+    // 防重复入栈：栈顶已是 ai 时不再压入，避免页内刷新把「AI 设置」叠很多层（返回键要按多次）
+    if (!st.length || st[st.length - 1].name !== 'ai') st.push({ name: 'ai' });
+  }
   setView('ai');
   $('#app-title').textContent = 'AI 设置';
   [...document.querySelectorAll('#topbar-right > *:not(#btn-theme)')].forEach(n => n.remove());
@@ -6290,7 +6294,7 @@ async function renderAiSettings(skipNav) {
     }
     if (imported.length) {
       toast('已导入内置技能：' + imported.join('、'));
-      renderAiSettings();
+      renderAiSettings(true);
     }
   };
   skillCard.querySelectorAll('[data-skill-del]').forEach((btn) => {
@@ -6301,7 +6305,7 @@ async function renderAiSettings(skipNav) {
         const r = await api('/api/skills/' + encodeURIComponent(name), { method: 'DELETE' });
         toast(r.ok ? `已删除「${name}」` : '删除失败');
       } catch (e) { toast('删除失败：' + e.message); }
-      renderAiSettings();
+      renderAiSettings(true);
     };
   });
 
@@ -6404,14 +6408,27 @@ async function renderAiSettings(skipNav) {
       delete fields['base_url-custom'];
       return fields;
     };
-    card.querySelector('[data-ai-toggle]').onclick = () => {
-      saveAgent(agentId, { enabled: a.enabled ? 0 : 1 }).then(() => renderAiSettings());
+    card.querySelector('[data-ai-toggle]').onclick = async () => {
+      const y = window.scrollY;
+      await saveAgent(agentId, { enabled: a.enabled ? 0 : 1 });
+      await renderAiSettings(true);
+      window.scrollTo(0, y);
     };
     card.querySelector('[data-ai-save]').onclick = async () => {
+      const btn = card.querySelector('[data-ai-save]');
+      if (btn && btn.disabled) return;            // 防连点：重复提交会反复重渲染整页
+      if (btn) btn.disabled = true;
       const fields = collectFields();
-      const r = await saveAgent(agentId, fields);
-      toast(r && r.promptChanged ? '已保存：prompt/skill 有变化，解析缓存已清空，重新解析将使用新配置' : '已保存（立即生效）');
-      renderAiSettings();
+      const y = window.scrollY;
+      try {
+        const r = await saveAgent(agentId, fields);
+        toast(r && r.promptChanged ? '已保存：prompt/skill 有变化，解析缓存已清空，重新解析将使用新配置' : '已保存（立即生效）');
+        await renderAiSettings(true);             // 原地刷新，不压栈
+        window.scrollTo(0, y);                    // 保持滚动位置，避免保存后闪回顶部
+      } catch { /* saveAgent 已 toast 错误 */ } finally {
+        const again = card.querySelector('[data-ai-save]');
+        if (again && document.body.contains(again)) again.disabled = false;
+      }
     };
     card.querySelector('[data-ai-test]').onclick = async () => {
       const box = card.querySelector('.ai-test-result');
@@ -6633,7 +6650,10 @@ async function renderSkillImport() {
         });
         if (r.error) { toast(r.error); return; }
         toast(`已导入技能「${r.name}」${r.replaced ? '（覆盖旧版本）' : ''}${r.referenced ? '，被引用智能体已生效' : ''}`);
-        renderAiSettings();
+        // 从「导入技能」子页返回 AI 设置：弹出子页栈帧并原地刷新，避免再叠一层 ai
+        const st = store.navStack;
+        if (st.length && st[st.length - 1].name === 'skill-import') st.pop();
+        renderAiSettings(true);
       } catch (e) { toast('导入失败：' + e.message); }
     };
   };
@@ -11399,8 +11419,10 @@ $('#btn-theme').onclick = () => {
   syncThemeBtn();
 };
 // 跟随系统模式下，系统主题变化自动刷新按钮图标
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (!localStorage.getItem('theme')) syncThemeBtn();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
+  if (localStorage.getItem('theme')) return;
+  document.documentElement.setAttribute('data-theme', e.matches ? 'dark' : 'light');
+  syncThemeBtn();
 });
 syncThemeBtn();
 
