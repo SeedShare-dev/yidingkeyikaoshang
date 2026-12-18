@@ -1,0 +1,15 @@
+{
+  "appId": "com.kaogong.app.ai",
+  "appName": "你一定可以考上",
+  "webDir": "../public",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": []
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}

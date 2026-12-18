@@ -1,0 +1,24 @@
+{
+  "name": "kaogong-quiz",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "考公刷题全栈应用（零依赖 Node 后端 + Web/Android + AI 解析）",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node server.mjs 3000",
+    "convert": "node tools/tiku-convert.mjs",
+    "test": "node --test --test-concurrency=1 test-chapter-split.mjs test-crop-math.mjs test-custom-bank-group.mjs test-custom-parser.mjs test-custom-practice.mjs test-docx-export.mjs test-exam-import.mjs test-explain-prompt.mjs test-figure-gen.mjs test-dataclass.mjs test-fsrs.mjs test-local-ai.mjs test-local-api.mjs test-local-fixes.mjs test-local-handler.mjs test-local-queries.mjs test-math-format.mjs test-module-imports.mjs test-native-engine.mjs test-organize.mjs test-page-segment.mjs test-random-practice-count.mjs test-skill-gen.mjs test-user-skills.mjs test-api-contract.mjs test-route-parity.mjs test-backup-export.mjs",
+    "test:e2e": "node --test --test-concurrency=1 test-custom-practice-e2e.mjs test-learn-modules-e2e.mjs",
+    "test:all": "node --test --test-concurrency=1 test-chapter-split.mjs test-crop-math.mjs test-custom-bank-group.mjs test-custom-parser.mjs test-custom-practice.mjs test-docx-export.mjs test-exam-import.mjs test-explain-prompt.mjs test-figure-gen.mjs test-dataclass.mjs test-fsrs.mjs test-local-ai.mjs test-local-api.mjs test-local-fixes.mjs test-local-handler.mjs test-local-queries.mjs test-math-format.mjs test-module-imports.mjs test-native-engine.mjs test-organize.mjs test-page-segment.mjs test-random-practice-count.mjs test-skill-gen.mjs test-user-skills.mjs test-api-contract.mjs test-route-parity.mjs test-backup-export.mjs test-custom-practice-e2e.mjs test-learn-modules-e2e.mjs"
+  },
+  "dependencies": {
+    "sharp": "^0.35.3"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "^6.5.438",
+    "playwright-core": "^1.62.1"
+  }
+}
