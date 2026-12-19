@@ -4911,6 +4911,24 @@ ${dataText}
         `).all();
         return json(res, 200, buildSourceGroups(rows));
       }
+      // 错题聚合概览（学习闭环诊断专用，替代前端拉多页错题列表统计）：只返回按科目/章节的错题计数，O(1) 级响应
+      if (pathname === '/api/records/wrong/overview' && req.method === 'GET') {
+        try {
+          const bySubject = pdb.prepare(`
+            SELECT subject, COUNT(*) n FROM practice_records
+            WHERE is_correct = 0 AND archived = 0 GROUP BY subject ORDER BY n DESC
+          `).all().map((r) => ({ subject: String(r.subject || ''), n: Number(r.n) || 0 }));
+          const byChapter = pdb.prepare(`
+            SELECT subject, chapter, COUNT(*) n FROM practice_records
+            WHERE is_correct = 0 AND archived = 0 AND chapter IS NOT NULL AND chapter != ''
+            GROUP BY subject, chapter ORDER BY n DESC
+          `).all().map((r) => ({ subject: String(r.subject || ''), chapter: String(r.chapter || ''), n: Number(r.n) || 0 }));
+          const total = pdb.prepare('SELECT COUNT(*) n FROM practice_records WHERE is_correct = 0 AND archived = 0').get().n;
+          return json(res, 200, { total: Number(total) || 0, bySubject, byChapter });
+        } catch (e) {
+          return json(res, 200, { total: 0, bySubject: [], byChapter: [], notice: e.message });
+        }
+      }
       if (pathname === '/api/favorites/groups' && req.method === 'GET') {
         const rows = statCached('favGroups', 5000, () => pdb.prepare('SELECT group_key g, sub_key s, COUNT(*) c FROM favorites GROUP BY group_key, sub_key').all());
         return json(res, 200, buildSourceGroups(rows));
@@ -4941,6 +4959,16 @@ ${dataText}
           ) t ON r.id = t.mid
           ORDER BY ${sortByCount ? 't.cnt DESC, r.id DESC' : 'r.id DESC'} LIMIT ? OFFSET ?
         `).all(...params);
+        // 批量查订正进度（不同日期做对天数），避免逐行 N+1 查询
+        const okDaysMap = new Map();
+        try {
+          const qids = [...new Set(rows.map((r) => r.question_id))];
+          if (qids.length) {
+            const ph = qids.map(() => '?').join(',');
+            const okRows = pdb.prepare(`SELECT question_id, COUNT(DISTINCT date(created_at)) n FROM practice_records WHERE question_id IN (${ph}) AND is_correct = 1 GROUP BY question_id`).all(...qids);
+            for (const x of okRows) okDaysMap.set(String(x.question_id), Number(x.n) || 0);
+          }
+        } catch { /* 忽略：退化为 0 天 */ }
         const list = rows.map((r) => {
           let q = null;
           if (String(r.question_id).startsWith('custom-')) {
@@ -4955,8 +4983,7 @@ ${dataText}
             q = qQuestionById.get(r.question_id);
           }
           // 订正进度：不同日期做对天数（≥3 天服务端会自动移出错题本）
-          let okDays = 0;
-          try { okDays = pdb.prepare('SELECT COUNT(DISTINCT date(created_at)) n FROM practice_records WHERE question_id = ? AND is_correct = 1').get(r.question_id).n; } catch { /* 忽略 */ }
+          const okDays = okDaysMap.get(String(r.question_id)) || 0;
           let myAnswer = r.selected;
           try { const arr = JSON.parse(r.selected); if (Array.isArray(arr)) myAnswer = arr.slice().sort((a, b) => a - b).join(','); } catch { /* 保持原样 */ }
           return {

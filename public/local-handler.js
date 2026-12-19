@@ -477,6 +477,32 @@ export function createLocalHandler({ query, records, store, ai, request, tiku })
     if (route === 'GET /records/recent') return records.recent({ limit: Number(qs.get('limit') || 20) });
     // 来源分组总览（5 大模块 + 未分类）
     if (route === 'GET /records/wrong/groups') return records.groups('wrong');
+    // 错题聚合概览（与 server /api/records/wrong/overview 同构：只返回按科目/章节的错题计数，供学习闭环诊断使用）
+    if (route === 'GET /records/wrong/overview') {
+      const all = await store.getAll('records');
+      const subj = new Map();
+      const chap = new Map();
+      let total = 0;
+      for (const r of all) {
+        if (!(r.is_correct === 0 || r.is_correct === false || r.is_correct === '0')) continue;
+        if (r.archived) continue;
+        total++;
+        const s = String(r.subject || '').trim();
+        if (s) subj.set(s, (subj.get(s) || 0) + 1);
+        const c = String(r.chapter || '').trim();
+        if (c) {
+          const k = s + '\u0001' + c;
+          const e = chap.get(k) || { subject: s, chapter: c, n: 0 };
+          e.n++;
+          chap.set(k, e);
+        }
+      }
+      return {
+        total,
+        bySubject: [...subj.entries()].map(([subject, n]) => ({ subject, n })).sort((a, b) => b.n - a.n),
+        byChapter: [...chap.values()].sort((a, b) => b.n - a.n),
+      };
+    }
     if (route === 'GET /favorites/groups') return records.groups('favorites');
     if (route === 'GET /notes/groups') return records.groups('notes');
     // 一键整理：历史未分类题按真实来源自动归类（幂等，可重复执行）

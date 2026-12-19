@@ -453,6 +453,29 @@ export function createImagesApi(images) {
 
 // ---------- 总入口 ----------
 /**
+ * 记录读取合并（本地模式性能优化，single-flight）：
+ * 进入复习页会同一时刻并发触发 stats / study / reasons / comfort / quadrant / wrong/overview 等只读路由，
+ * 原先每个路由都各自 store.getAll('records') 完整翻一遍 IndexedDB，记录一多就明显卡顿。
+ * 这里把「同一时刻仍在读取中的 records 请求」合并成一次 IndexedDB 读取，读取结束后立即释放，
+ * 不做长期缓存（写入后不可能读到旧数据），并对每次返回做浅拷贝，
+ * 避免调用方原地排序影响共享结果（如 recent() 的 .sort()）。
+ */
+function withRecordsCache(base) {
+  let inflight = null;
+  const wrapped = Object.create(base);
+  wrapped.getAll = (kind) => {
+    if (kind !== 'records') return base.getAll(kind);
+    if (!inflight) {
+      inflight = Promise.resolve().then(() => base.getAll('records'));
+      const clear = () => { inflight = null; };
+      inflight.then(clear, clear);
+    }
+    return inflight.then((rows) => rows.slice());
+  };
+  return wrapped;
+}
+
+/**
  * @param {object} opts
  *   opts.tiku     — 题库引擎适配器 {get, all}
  *   opts.practice — q_material_map/q_materials 引擎适配器（可同 tiku）
@@ -461,8 +484,9 @@ export function createImagesApi(images) {
  * @returns {{ query, records, images, stats }}
  */
 export async function initLocalApi(opts) {
-  const { tiku, practice = tiku, images = null, store } = opts;
-  if (!tiku || !store) throw new Error('initLocalApi 需要 tiku 与 store 适配器');
+  const { tiku, practice = tiku, images = null, store: rawStore } = opts;
+  if (!tiku || !rawStore) throw new Error('initLocalApi 需要 tiku 与 store 适配器');
+  const store = withRecordsCache(rawStore);
   const records = await store.getAll('records');
   const stats = aggregateStats(records, tiku);
   // 统计快照刷新：答题记录提交后调用（见 records.addRecord 的 onChanged 回调），
